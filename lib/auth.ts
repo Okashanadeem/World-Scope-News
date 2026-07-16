@@ -12,4 +12,10 @@ export const auth = betterAuth({
         enabled: true,
         autoSignIn: true,
     },
+    trustedOrigins: [
+        "http://localhost:3000",
+        "http://192.168.2.126:3000",
+        "https://www.worldscope.news",
+        "https://worldscope.news"
+    ],
 });
