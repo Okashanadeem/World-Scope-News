@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  role          String?   @default("user") // Added for admin roles
+  sessions      Session[]
+  accounts      Account[]
+  posts         Post[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Verification {
+  id         String    @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+}
+
+model Post {
+  id            String     @id @default(cuid())
+  title         String
+  slug          String     @unique
+  subtitle      String?
+  content       String?    @db.Text
+  coverImage    String?
+  videoUrl      String?
+  publishedAt   DateTime?
+  status        String     @default("Draft") // Draft, Published, Archived, Scheduled, Hidden
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  authorId      String
+  author        User       @relation(fields: [authorId], references: [id])
+  categoryId    String?
+  category      Category?  @relation(fields: [categoryId], references: [id])
+  tags          PostTag[]
+  views         View[]
+  seo           SEO?
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  posts       Post[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Tag {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  posts     PostTag[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model PostTag {
+  postId String
+  tagId  String
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+}
+
+model Media {
+  id          String   @id @default(cuid())
+  url         String
+  key         String   @unique
+  filename    String
+  type        String   // Image, Video, PDF, WebP
+  size        Int
+  width       Int?
+  height      Int?
+  thumbnail   String?
+  createdAt   DateTime @default(now())
+}
+
+
+model View {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+model Page {
+  id        String   @id @default(cuid())
+  title     String
+  slug      String   @unique
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  seo       SEO?
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String   @db.Text
+  status    String   @default("Unread")
+  createdAt DateTime @default(now())
+}
+
+model SEO {
+  id          String   @id @default(cuid())
+  title       String?
+  description String?
+  keywords    String?
+  ogImage     String?
+  twitterCard String?
+  canonical   String?
+  postId      String?  @unique
+  post        Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  pageId      String?  @unique
+  page        Page?    @relation(fields: [pageId], references: [id], onDelete: Cascade)
+}
+
+model Subscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+}
+
+model YearlySummary {
+  id              String   @id @default(cuid())
+  year            Int      @unique
+  publishedPosts  Int      @default(0)
+  deletedPosts    Int      @default(0)
+  netPosts        Int      @default(0)
+  storageUsed     Float    @default(0)
+  estimatedR2Cost Float    @default(0)
+  updatedAt       DateTime @updatedAt
+}
+
+model SystemMetrics {
+  id               String   @id @default(cuid())
+  totalStorage     Float    @default(0)
+  classAOps        Int      @default(0)
+  classBOps        Int      @default(0)
+  bandwidthUsed    Float    @default(0)
+  updatedAt        DateTime @updatedAt
+}
