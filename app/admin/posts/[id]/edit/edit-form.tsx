@@ -28,28 +28,43 @@ export default function EditPostForm({ post }: { post: any }) {
         if (!file) return;
 
         setIsUploading(true);
-        const formData = new FormData();
-        formData.append("file", file);
 
         try {
-            const res = await fetch("/api/upload", { 
-                method: "POST", 
-                body: formData,
+            // 1. Get presigned URL
+            const presignRes = await fetch("/api/upload/presign", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ filename: file.name, contentType: file.type }),
                 credentials: "include"
             });
-            const data = await res.json();
-            if (data.success) {
+            const presignData = await presignRes.json();
+            
+            if (!presignData.success) {
+                throw new Error(presignData.error || "Failed to get presigned URL");
+            }
+
+            // 2. Upload file directly to Cloudflare R2
+            const uploadRes = await fetch(presignData.presignedUrl, {
+                method: "PUT",
+                body: file,
+                headers: {
+                    "Content-Type": file.type
+                }
+            });
+
+            if (uploadRes.ok) {
                 if (file.type.startsWith("video/")) {
-                    setVideoUrl(data.url);
+                    setVideoUrl(presignData.url);
                     setCoverImage("");
                 } else {
-                    setCoverImage(data.url);
+                    setCoverImage(presignData.url);
                     setVideoUrl("");
                 }
             } else {
-                alert("Upload failed.");
+                alert("Upload to R2 failed.");
             }
         } catch (err) {
+            console.error(err);
             alert("Error uploading file.");
         }
         setIsUploading(false);

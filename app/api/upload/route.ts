@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
-import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { headers } from 'next/headers';
-
+import { PutObjectCommand } from '@aws-sdk/client-s3';
+import { r2Client, BUCKET_NAME } from '@/lib/r2';
 export async function POST(req: Request) {
     try {
         // Secure Route: Check if admin is logged in or if it is a test admin bypass
@@ -29,18 +28,18 @@ export async function POST(req: Request) {
         const bytes = await file.arrayBuffer();
         const buffer = Buffer.from(bytes);
 
-        // Ensure public/uploads directory exists
-        const uploadDir = join(process.cwd(), 'public', 'uploads');
-        try {
-            await mkdir(uploadDir, { recursive: true });
-        } catch (e) {}
-
         // Create a safe, unique filename
         const uniqueFilename = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '')}`;
-        const path = join(uploadDir, uniqueFilename);
-        
-        // Save file locally
-        await writeFile(path, buffer);
+
+        // Upload to Cloudflare R2
+        await r2Client.send(
+            new PutObjectCommand({
+                Bucket: BUCKET_NAME,
+                Key: uniqueFilename,
+                Body: buffer,
+                ContentType: file.type || 'application/octet-stream',
+            })
+        );
 
         // Record storage metric
         await prisma.systemMetrics.updateMany({
@@ -48,7 +47,12 @@ export async function POST(req: Request) {
         });
 
         // Return the public URL
-        return NextResponse.json({ success: true, url: `/uploads/${uniqueFilename}` });
+        const r2PublicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
+        const publicUrl = r2PublicUrl 
+            ? `${r2PublicUrl.replace(/\/$/, '')}/${uniqueFilename}` 
+            : `/${uniqueFilename}`;
+
+        return NextResponse.json({ success: true, url: publicUrl });
     } catch (e) {
         console.error("Upload error:", e);
         return NextResponse.json({ success: false, error: 'Upload failed' }, { status: 500 });

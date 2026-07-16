@@ -15,28 +15,41 @@ export default function MediaLibrary() {
         // Upload all selected files
         for (let i = 0; i < e.target.files.length; i++) {
             const file = e.target.files[i];
-            const formData = new FormData();
-            formData.append("file", file);
 
             try {
-                const res = await fetch("/api/upload", {
+                // 1. Get presigned URL
+                const presignRes = await fetch("/api/upload/presign", {
                     method: "POST",
-                    body: formData,
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ filename: file.name, contentType: file.type }),
                     credentials: "include"
                 });
-                const data = await res.json();
+                const presignData = await presignRes.json();
                 
-                if (data.success) {
+                if (!presignData.success) {
+                    throw new Error(presignData.error || "Failed to get presigned URL");
+                }
+
+                // 2. Upload directly to Cloudflare R2
+                const uploadRes = await fetch(presignData.presignedUrl, {
+                    method: "PUT",
+                    body: file,
+                    headers: {
+                        "Content-Type": file.type
+                    }
+                });
+
+                if (uploadRes.ok) {
                     // Add new item to state
                     setMediaItems(prev => [{
                         id: Date.now().toString() + i,
                         name: file.name,
                         type: file.type,
                         size: (file.size / 1024).toFixed(1) + " KB",
-                        url: data.url
+                        url: presignData.url
                     }, ...prev]);
                 } else {
-                    console.error("Upload failed for", file.name, data.error);
+                    console.error("Upload to R2 failed for", file.name);
                 }
             } catch (err) {
                 console.error("Error uploading", file.name, err);
